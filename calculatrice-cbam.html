@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculatrice CBAM — Mécanisme d'Ajustement Carbone aux Frontières</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0f0a;
+    --surface: #111811;
+    --card: #161e16;
+    --border: #1e2e1e;
+    --accent: #4ade80;
+    --accent2: #86efac;
+    --accent-dim: rgba(74,222,128,0.12);
+    --accent-glow: rgba(74,222,128,0.25);
+    --warn: #fbbf24;
+    --warn-dim: rgba(251,191,36,0.12);
+    --danger: #f87171;
+    --danger-dim: rgba(248,113,113,0.12);
+    --text: #e8f5e8;
+    --text-muted: #6b8f6b;
+    --text-dim: #3d5c3d;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.4;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .noise {
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.5;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* Header */
+  header {
+    margin-bottom: 48px;
+    animation: fadeDown 0.6s ease forwards;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent-dim);
+    border: 1px solid rgba(74,222,128,0.3);
+    border-radius: 100px;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.1;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--text-muted);
+    font-weight: 300;
+    max-width: 560px;
+    line-height: 1.6;
+  }
+
+  .version-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  /* Alert box */
+  .alert {
+    background: var(--warn-dim);
+    border: 1px solid rgba(251,191,36,0.3);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 40px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    animation: fadeDown 0.6s 0.1s ease both;
+  }
+
+  .alert-icon { font-size: 20px; flex-shrink: 0; margin-top: 2px; }
+
+  .alert-text { font-size: 13.5px; color: var(--warn); line-height: 1.5; }
+  .alert-text strong { font-weight: 600; }
+
+  /* Section */
+  section {
+    margin-bottom: 32px;
+    animation: fadeUp 0.5s ease both;
+  }
+  section:nth-child(2) { animation-delay: 0.1s; }
+  section:nth-child(3) { animation-delay: 0.2s; }
+  section:nth-child(4) { animation-delay: 0.3s; }
+
+  .section-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Cards grid */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  @media (max-width: 640px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* Form card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    transition: border-color 0.2s;
+  }
+  .card:focus-within { border-color: rgba(74,222,128,0.4); }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .field-hint {
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-dim);
+  }
+
+  select, input[type="number"] {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    font-size: 15px;
+    padding: 12px 14px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    appearance: none;
+  }
+
+  select:focus, input[type="number"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-dim);
+  }
+
+  select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b8f6b' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 36px;
+    cursor: pointer;
+  }
+
+  select option { background: #1a2a1a; }
+
+  /* Slider */
+  .slider-container { margin-top: 12px; }
+  .slider-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .slider-unit { font-size: 13px; color: var(--text-muted); }
+
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    background: var(--border);
+    border-radius: 100px;
+    outline: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 12px var(--accent-glow);
+    transition: transform 0.15s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+  /* Country selector */
+  .country-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .country-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-family: 'Outfit', sans-serif;
+    font-size: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .country-btn:hover { border-color: var(--accent); color: var(--text); }
+  .country-btn.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .country-flag { font-size: 16px; }
+  .country-price {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    display: block;
+  }
+
+  /* Results */
+  .results-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 640px) { .results-grid { grid-template-columns: 1fr; } }
+
+  .result-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+  .result-card.highlight {
+    background: var(--accent-dim);
+    border-color: rgba(74,222,128,0.5);
+    box-shadow: 0 0 40px rgba(74,222,128,0.08);
+  }
+  .result-card.danger {
+    background: var(--danger-dim);
+    border-color: rgba(248,113,113,0.4);
+  }
+
+  .result-label {
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  .result-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 32px;
+    line-height: 1;
+    margin-bottom: 6px;
+    transition: all 0.3s;
+  }
+
+  .result-card.highlight .result-value { color: var(--accent); }
+  .result-card.danger .result-value { color: var(--danger); }
+
+  .result-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Cash flow warning */
+  .cashflow-bar {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .cashflow-title {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .bar-track {
+    height: 10px;
+    background: var(--surface);
+    border-radius: 100px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 100px;
+    background: linear-gradient(90deg, var(--accent), var(--warn), var(--danger));
+    transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-dim);
+  }
+
+  /* Timeline */
+  .timeline {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .timeline-items { display: flex; gap: 0; position: relative; }
+  .timeline-items::before {
+    content: '';
+    position: absolute;
+    top: 16px;
+    left: 20px; right: 20px;
+    height: 2px;
+    background: var(--border);
+    z-index: 0;
+  }
+
+  .timeline-item {
+    flex: 1;
+    text-align: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .timeline-dot {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    background: var(--surface);
+    margin: 0 auto 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+  }
+
+  .timeline-dot.done { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .timeline-dot.active { background: var(--warn-dim); border-color: var(--warn); color: var(--warn); box-shadow: 0 0 16px rgba(251,191,36,0.3); }
+
+  .timeline-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; font-weight: 500; }
+  .timeline-desc { font-size: 10px; color: var(--text-dim); font-family: 'DM Mono', monospace; }
+
+  /* Annualization table */
+  .table-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    overflow-x: auto;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    padding: 0 0 12px;
+    text-align: right;
+    font-weight: 400;
+  }
+  th:first-child { text-align: left; }
+
+  td {
+    padding: 10px 0;
+    font-size: 14px;
+    text-align: right;
+    border-top: 1px solid var(--border);
+  }
+  td:first-child { text-align: left; color: var(--text-muted); font-size: 13px; }
+
+  tr.total-row td {
+    font-family: 'DM Serif Display', serif;
+    font-size: 18px;
+    color: var(--accent);
+    border-top: 2px solid var(--accent);
+    padding-top: 14px;
+  }
+
+  /* CTA */
+  .cta {
+    text-align: center;
+    padding: 32px;
+    border: 1px dashed var(--border);
+    border-radius: 16px;
+    margin-top: 32px;
+  }
+
+  .cta p { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+  .cta strong { color: var(--text); }
+
+  /* Animations */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .changed {
+    animation: flash 0.4s ease;
+  }
+  @keyframes flash {
+    0% { opacity: 0.4; }
+    100% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="noise"></div>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="badge">⚡ En vigueur depuis janvier 2026</div>
+    <h1>Calculatrice <em>CBAM</em></h1>
+    <p class="subtitle">Estimez l'impact réel du Mécanisme d'Ajustement Carbone aux Frontières de l'UE sur votre trésorerie — avant que votre comptable ne vous le signale.</p>
+    <div class="version-tag">
+      <span>Règlement UE 2023/956</span> · <span>Phase définitive 2026</span> · <span>Prix ETS : ~65 €/t CO₂</span>
+    </div>
+  </header>
+
+  <!-- Alert -->
+  <div class="alert">
+    <div class="alert-icon">⚠️</div>
+    <div class="alert-text">
+      <strong>Obligations en vigueur depuis le 1er janvier 2026.</strong> Les importateurs européens de produits couverts doivent acheter des <em>certificats CBAM</em> pour compenser les émissions de CO₂ incorporées dans leurs marchandises. Le non-respect expose à des pénalités de <strong>100 €/tonne non déclarée</strong> — en plus du coût des certificats.
+    </div>
+  </div>
+
+  <!-- Timeline -->
+  <section>
+    <div class="section-label">Calendrier réglementaire</div>
+    <div class="timeline">
+      <div class="timeline-items">
+        <div class="timeline-item">
+          <div class="timeline-dot done">✓</div>
+          <div class="timeline-label">Oct. 2023</div>
+          <div class="timeline-desc">Phase transitoire</div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-dot done">✓</div>
+          <div class="timeline-label">Jan. 2025</div>
+          <div class="timeline-desc">Autorisation importateurs</div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-dot active">●</div>
+          <div class="timeline-label">Jan. 2026</div>
+          <div class="timeline-desc">Certificats obligatoires</div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-dot" style="color:var(--text-dim)">→</div>
+          <div class="timeline-label">Mai 2026</div>
+          <div class="timeline-desc">1ère déclaration annuelle</div>
+        </div>
+        <div class="timeline-item">
+          <div class="timeline-dot" style="color:var(--text-dim)">→</div>
+          <div class="timeline-label">2034</div>
+          <div class="timeline-desc">100% des quotas ETS</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 1: Produit -->
+  <section>
+    <div class="section-label">01 — Produit importé</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="field-label">Secteur CBAM</div>
+        <select id="sector" onchange="updateProduct()">
+          <option value="steel_basic">Acier — Produits bruts (lingots, billettes)</option>
+          <option value="steel_flat">Acier — Produits plats (tôles, bobines)</option>
+          <option value="steel_long">Acier — Produits longs (barres, profilés)</option>
+          <option value="aluminium_primary">Aluminium — Primaire</option>
+          <option value="aluminium_secondary">Aluminium — Secondaire/recyclé</option>
+          <option value="cement">Ciment (clinker)</option>
+          <option value="fertilizers_urea">Engrais — Urée</option>
+          <option value="fertilizers_ammonia">Engrais — Ammoniac</option>
+          <option value="hydrogen">Hydrogène</option>
+          <option value="electricity">Électricité (MWh)</option>
+        </select>
+      </div>
+      <div class="card">
+        <div class="field-label">
+          Volume importé
+          <span class="field-hint" id="unit-label">tonnes/an</span>
+        </div>
+        <div class="slider-container">
+          <div class="slider-value"><span id="vol-display">500</span> <span class="slider-unit" id="unit-display">t/an</span></div>
+          <input type="range" id="volume" min="10" max="10000" step="10" value="500" oninput="updateVolume(this.value)">
+          <div class="bar-labels"><span>10</span><span>10 000</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 2: Pays -->
+  <section>
+    <div class="section-label">02 — Pays d'origine</div>
+    <div class="card">
+      <div class="field-label">
+        Sélectionner le pays exportateur
+        <span class="field-hint">Impact sur le crédit carbone déductible</span>
+      </div>
+      <div class="country-grid" id="country-grid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3: Prix ETS -->
+  <section>
+    <div class="section-label">03 — Prix ETS de référence</div>
+    <div class="card">
+      <div class="field-label">
+        Prix ETS Europe (€/t CO₂)
+        <span class="field-hint">Cours actuel ~60-70 €/t</span>
+      </div>
+      <div class="slider-container">
+        <div class="slider-value"><span id="ets-display">65</span> <span class="slider-unit">€/t CO₂</span></div>
+        <input type="range" id="ets-price" min="20" max="150" step="1" value="65" oninput="updateETS(this.value)">
+        <div class="bar-labels"><span>20 €</span><span>Actuel ~65 €</span><span>150 €</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section>
+    <div class="section-label">Résultats — Impact trésorerie</div>
+
+    <div class="results-grid">
+      <div class="result-card">
+        <div class="result-label">Émissions incorporées</div>
+        <div class="result-value" id="res-emissions">0</div>
+        <div class="result-sub">tonnes CO₂ eq / an</div>
+      </div>
+      <div class="result-card">
+        <div class="result-label">Crédit carbone pays origine</div>
+        <div class="result-value" id="res-credit">0</div>
+        <div class="result-sub">€ déductibles</div>
+      </div>
+      <div class="result-card highlight">
+        <div class="result-label">Coût CBAM net annuel</div>
+        <div class="result-value" id="res-net">0</div>
+        <div class="result-sub">€ à provisionner</div>
+      </div>
+    </div>
+
+    <!-- Cashflow impact -->
+    <div class="cashflow-bar">
+      <div class="cashflow-title">📊 Impact en % du chiffre d'affaires estimé</div>
+      <div style="display:flex;gap:12px;margin-bottom:12px;">
+        <div style="flex:1;">
+          <div class="field-label">CA annuel estimé (€)</div>
+          <input type="number" id="ca-input" value="5000000" min="100000" step="100000" oninput="updateCA(this.value)" style="font-size:14px;">
+        </div>
+        <div style="flex:1;padding:16px;background:var(--surface);border-radius:10px;border:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--text-dim);font-family:'DM Mono',monospace;margin-bottom:4px;">IMPACT SUR CA</div>
+          <div style="font-size:28px;font-family:'DM Serif Display',serif;" id="ca-pct">0.0%</div>
+        </div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="ca-bar" style="width:0%"></div>
+      </div>
+      <div class="bar-labels">
+        <span>Négligeable</span><span>Significatif (1%)</span><span>Critique (5%+)</span>
+      </div>
+    </div>
+
+    <!-- Projection 5 ans -->
+    <div class="section-label" style="margin-top:32px;">Projection sur 5 ans (montée en puissance)</div>
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Année</th>
+            <th>% quotas ETS</th>
+            <th>Facteur CBAM</th>
+            <th>Coût estimé</th>
+          </tr>
+        </thead>
+        <tbody id="projection-body">
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Penalties -->
+  <section>
+    <div class="section-label">Risque pénalités</div>
+    <div class="result-card danger" style="text-align:left;padding:24px;">
+      <div class="result-label">Pénalité maximale en cas de non-conformité</div>
+      <div class="result-value" id="res-penalty">0 €</div>
+      <div class="result-sub" style="margin-top:8px;">= 100 €/t CO₂ non déclarée + obligations de rétrocession des certificats manquants. Sanctions additionnelles possibles selon l'État membre.</div>
+    </div>
+  </section>
+
+  <!-- Disclaimer -->
+  <div class="cta">
+    <p>⚖️ <strong>Avertissement :</strong> Cette calculatrice est un outil d'estimation pédagogique basé sur les facteurs d'émission par défaut publiés par la Commission européenne et le prix ETS de référence. Elle ne constitue pas un conseil juridique ou fiscal. Les valeurs exactes dépendent des émissions réelles déclarées par l'installation exportatrice et du prix carbone effectivement payé dans le pays d'origine. Consultez un conseiller spécialisé pour vos obligations déclaratives.</p>
+  </div>
+
+</div>
+
+<script>
+// ==================== DATA ====================
+const PRODUCTS = {
+  steel_basic:        { label: 'Acier brut',          factor: 2.1,  unit: 't',   unitLabel: 'tonnes/an' },
+  steel_flat:         { label: 'Acier plat',           factor: 1.85, unit: 't',   unitLabel: 'tonnes/an' },
+  steel_long:         { label: 'Acier long',           factor: 1.72, unit: 't',   unitLabel: 'tonnes/an' },
+  aluminium_primary:  { label: 'Aluminium primaire',   factor: 8.6,  unit: 't',   unitLabel: 'tonnes/an' },
+  aluminium_secondary:{ label: 'Aluminium recyclé',    factor: 1.2,  unit: 't',   unitLabel: 'tonnes/an' },
+  cement:             { label: 'Ciment/Clinker',       factor: 0.83, unit: 't',   unitLabel: 'tonnes/an' },
+  fertilizers_urea:   { label: 'Urée',                 factor: 0.73, unit: 't',   unitLabel: 'tonnes/an' },
+  fertilizers_ammonia:{ label: 'Ammoniac',             factor: 1.89, unit: 't',   unitLabel: 'tonnes/an' },
+  hydrogen:           { label: 'Hydrogène',            factor: 10.8, unit: 't',   unitLabel: 'tonnes/an' },
+  electricity:        { label: 'Électricité',          factor: 0.42, unit: 'MWh', unitLabel: 'MWh/an'    },
+};
+
+// Prix carbone = prix effectivement reconnu par la Commission EU pour le crédit CBAM (€/t CO₂)
+// Sources : ICAP, World Bank Carbon Pricing Dashboard, Commission EU — Fév. 2026
+const COUNTRIES = [
+  // ── ASIE ──
+  { code: 'CN', flag: '🇨🇳', name: 'Chine',           price: 8,   note: 'ETS national (secteur électricité)' },
+  { code: 'IN', flag: '🇮🇳', name: 'Inde',             price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'JP', flag: '🇯🇵', name: 'Japon',            price: 3,   note: 'Taxe carbone partielle ~3€/t' },
+  { code: 'KR', flag: '🇰🇷', name: 'Corée du Sud',     price: 7,   note: 'K-ETS ~7€/t (industrie)' },
+  { code: 'TW', flag: '🇹🇼', name: 'Taïwan',           price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'VN', flag: '🇻🇳', name: 'Vietnam',          price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'ID', flag: '🇮🇩', name: 'Indonésie',        price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'TH', flag: '🇹🇭', name: 'Thaïlande',        price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'MY', flag: '🇲🇾', name: 'Malaisie',         price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  // ── MOYEN-ORIENT ──
+  { code: 'AE', flag: '🇦🇪', name: 'Émirats Arabes',   price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'SA', flag: '🇸🇦', name: 'Arabie Saoudite',  price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'IR', flag: '🇮🇷', name: 'Iran',             price: 0,   note: 'Pas de tarif CO₂ / sanctions' },
+  // ── EUROPE HORS UE ──
+  { code: 'TR', flag: '🇹🇷', name: 'Turquie',          price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'UA', flag: '🇺🇦', name: 'Ukraine',          price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'GB', flag: '🇬🇧', name: 'Royaume-Uni',      price: 45,  note: 'UK ETS ~45€/t (partiellement reconnu)' },
+  { code: 'NO', flag: '🇳🇴', name: 'Norvège',          price: 65,  note: 'Lié ETS EU — crédit total' },
+  { code: 'CH', flag: '🇨🇭', name: 'Suisse',           price: 62,  note: 'ETS lié EU — crédit quasi-total' },
+  { code: 'IS', flag: '🇮🇸', name: 'Islande',          price: 65,  note: 'Lié ETS EU — crédit total' },
+  { code: 'RU', flag: '🇷🇺', name: 'Russie',           price: 0,   note: 'Pas de tarif CO₂ / sanctions' },
+  { code: 'KZ', flag: '🇰🇿', name: 'Kazakhstan',       price: 1,   note: 'ETS Kazakhstan ~1€/t' },
+  // ── AFRIQUE ──
+  { code: 'EG', flag: '🇪🇬', name: 'Égypte',           price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'ZA', flag: '🇿🇦', name: 'Afrique du Sud',   price: 2,   note: 'Taxe carbone ~2€/t' },
+  { code: 'MA', flag: '🇲🇦', name: 'Maroc',            price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'DZ', flag: '🇩🇿', name: 'Algérie',          price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  { code: 'NG', flag: '🇳🇬', name: 'Nigeria',          price: 0,   note: 'Pas de tarif CO₂ reconnu CBAM' },
+  // ── AMÉRIQUES ──
+  { code: 'US', flag: '🇺🇸', name: 'États-Unis',       price: 0,   note: 'Pas de tarif fédéral CO₂ reconnu CBAM' },
+  { code: 'CA', flag: '🇨🇦', name: 'Canada',           price: 0,   note: 'Taxe fédérale supprimée en 2025 — crédit CBAM = 0' },
+  { code: 'BR', flag: '🇧🇷', name: 'Brésil',           price: 0,   note: 'ETS en développement — non reconnu CBAM' },
+  { code: 'MX', flag: '🇲🇽', name: 'Mexique',          price: 1,   note: 'Taxe carbone ~1€/t — faible' },
+  { code: 'AR', flag: '🇦🇷', name: 'Argentine',        price: 2,   note: 'Taxe carbone ~2€/t — faible' },
+  { code: 'CL', flag: '🇨🇱', name: 'Chili',            price: 5,   note: 'Taxe carbone ~5€/t' },
+  // ── OCÉANIE ──
+  { code: 'AU', flag: '🇦🇺', name: 'Australie',        price: 0,   note: 'ACCU — non reconnu CBAM officiellement' },
+  { code: 'NZ', flag: '🇳🇿', name: 'Nouvelle-Zélande', price: 0,   note: 'NZ ETS — non reconnu CBAM officiellement' },
+  // ── ASIE CENTRALE ──
+  { code: 'SG', flag: '🇸🇬', name: 'Singapour',        price: 25,  note: 'Taxe carbone ~25€/t en 2026' },
+];
+
+// Projection: facteur d'ajustement CBAM par année (montée en charge progressive selon les quotas ETS gratuits)
+const PROJECTION_YEARS = [
+  { year: 2026, etsPct: 100, factor: 1.00 },
+  { year: 2027, etsPct: 100, factor: 1.00 },
+  { year: 2028, etsPct: 100, factor: 1.00 },
+  { year: 2029, etsPct: 100, factor: 1.00 },
+  { year: 2030, etsPct: 100, factor: 1.00 },
+];
+// Note: la montée en puissance progressive des quotas ETS payants (réduction des gratuits)
+// de 2026 à 2034 est incluse ci-dessous
+const PHASE_OUT = [
+  { year: 2026, free: 97.5, cbam: 2.5 },
+  { year: 2027, free: 95,   cbam: 5   },
+  { year: 2028, free: 90,   cbam: 10  },
+  { year: 2029, free: 77.5, cbam: 22.5},
+  { year: 2030, free: 65,   cbam: 35  },
+];
+
+// ==================== STATE ====================
+let state = {
+  sector: 'steel_basic',
+  volume: 500,
+  country: 'CN',
+  etsPrice: 65,
+  ca: 5000000,
+};
+
+// ==================== INIT ====================
+function init() {
+  buildCountryGrid();
+  calculate();
+}
+
+const REGIONS = [
+  { label: '🌏 Asie', codes: ['CN','IN','JP','KR','TW','VN','ID','TH','MY'] },
+  { label: '🌍 Moyen-Orient', codes: ['AE','SA','IR'] },
+  { label: '🌍 Afrique', codes: ['EG','ZA','MA','DZ','NG'] },
+  { label: '🌍 Europe hors UE', codes: ['TR','UA','GB','NO','CH','IS','RU','KZ'] },
+  { label: '🌎 Amériques', codes: ['US','CA','BR','MX','AR'] },
+  { label: '🌏 Océanie', codes: ['AU'] },
+];
+
+function buildCountryGrid() {
+  const grid = document.getElementById('country-grid');
+  grid.innerHTML = '';
+  REGIONS.forEach(region => {
+    const regionLabel = document.createElement('div');
+    regionLabel.style.cssText = 'grid-column:1/-1;font-size:10px;font-family:"DM Mono",monospace;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.1em;padding:8px 0 4px;border-top:1px solid var(--border);margin-top:4px;';
+    regionLabel.textContent = region.label;
+    grid.appendChild(regionLabel);
+    region.codes.forEach(code => {
+      const c = COUNTRIES.find(x => x.code === code);
+      if (!c) return;
+      const btn = document.createElement('button');
+      btn.className = 'country-btn' + (c.code === state.country ? ' active' : '');
+      btn.onclick = () => selectCountry(c.code);
+      btn.title = c.note || '';
+      btn.innerHTML = `
+        <span class="country-flag">${c.flag}</span>
+        <span>
+          ${c.name}
+          <span class="country-price">${c.price > 0 ? c.price + ' €/t CO₂' : '0 €/t — Pas de crédit'}</span>
+        </span>`;
+      grid.appendChild(btn);
+    });
+  });
+}
+
+// ==================== EVENTS ====================
+function updateProduct() {
+  state.sector = document.getElementById('sector').value;
+  const p = PRODUCTS[state.sector];
+  document.getElementById('unit-label').textContent = p.unitLabel;
+  document.getElementById('unit-display').textContent = p.unit + '/an';
+  calculate();
+}
+
+function updateVolume(v) {
+  state.volume = parseInt(v);
+  document.getElementById('vol-display').textContent = formatNum(state.volume);
+  calculate();
+}
+
+function updateETS(v) {
+  state.etsPrice = parseInt(v);
+  document.getElementById('ets-display').textContent = v;
+  calculate();
+}
+
+function updateCA(v) {
+  state.ca = parseFloat(v) || 1000000;
+  calculate();
+}
+
+function selectCountry(code) {
+  state.country = code;
+  document.querySelectorAll('.country-btn').forEach(b => b.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  calculate();
+}
+
+// ==================== CALCULATE ====================
+function calculate() {
+  const product = PRODUCTS[state.sector];
+  const country = COUNTRIES.find(c => c.code === state.country);
+
+  const emissions = state.volume * product.factor;
+  const grossCost = emissions * state.etsPrice;
+  // Crédit = émissions × prix carbone pays d'origine (plafonné au coût brut)
+  const creditTotal = Math.min(emissions * country.price, grossCost);
+  const netCost = Math.max(0, grossCost - creditTotal);
+  const penalty = emissions * 100;
+
+  // Update cards
+  setText('res-emissions', formatNum(Math.round(emissions)));
+  setText('res-credit', formatNum(Math.round(creditTotal)) + ' €');
+  setText('res-net', formatNum(Math.round(netCost)) + ' €');
+  setText('res-penalty', formatNum(Math.round(penalty)) + ' €');
+
+  // CA impact
+  const pct = (netCost / state.ca) * 100;
+  document.getElementById('ca-pct').textContent = pct.toFixed(2) + '%';
+  const barWidth = Math.min(100, (pct / 5) * 100);
+  document.getElementById('ca-bar').style.width = barWidth + '%';
+
+  // Projection table
+  const tbody = document.getElementById('projection-body');
+  tbody.innerHTML = '';
+  let totalCost = 0;
+  PHASE_OUT.forEach(row => {
+    const yearNetCost = Math.round((netCost * row.cbam) / 100);
+    totalCost += yearNetCost;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${row.year}</td>
+      <td style="color:var(--text)">${row.cbam}%</td>
+      <td style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text-dim)">×${(row.cbam/100).toFixed(3)}</td>
+      <td style="color:${yearNetCost > 50000 ? 'var(--danger)' : yearNetCost > 10000 ? 'var(--warn)' : 'var(--accent)'};font-weight:600;">
+        ${formatNum(yearNetCost)} €
+      </td>`;
+    tbody.appendChild(tr);
+  });
+  // Total row
+  const trTotal = document.createElement('tr');
+  trTotal.className = 'total-row';
+  trTotal.innerHTML = `
+    <td colspan="3">Total cumulé 2026–2030</td>
+    <td>${formatNum(totalCost)} €</td>`;
+  tbody.appendChild(trTotal);
+}
+
+// ==================== UTILS ====================
+function setText(id, val) {
+  const el = document.getElementById(id);
+  el.textContent = val;
+  el.classList.remove('changed');
+  void el.offsetWidth;
+  el.classList.add('changed');
+}
+
+function formatNum(n) {
+  return n.toLocaleString('fr-FR');
+}
+
+// ==================== START ====================
+init();
+</script>
+</body>
+</html>
